@@ -1,0 +1,140 @@
+🚀 Project: SmartNFT Builder for iPhone 15 Pro Max
+
+Stack: Swift (iOS), CoreML, CreateML, VisionKit, AudioKit, Web3 SDK (e.g., web3swift), IPFS API
+Capabilities:
+	•	Upload image + audio
+	•	AI-enhanced NFT title, description, tags
+	•	NFT metadata auto-generation
+	•	IPFS upload (via Pinata or Infura)
+	•	Ethereum/Solana minting option
+	•	QR code + WalletConnect support
+
+⸻
+
+📦 Key Features:
+
+// 1. Image & Audio Upload
+import SwiftUI
+import AVFoundation
+import VisionKit
+import Web3
+import CoreML
+
+struct ContentView: View {
+    @State private var selectedImage: UIImage?
+    @State private var audioURL: URL?
+    
+    var body: some View {
+        VStack {
+            Button("Upload Art") {
+                pickImage()
+            }
+            Button("Record Audio") {
+                startAudioRecording()
+            }
+            Button("Mint NFT") {
+                Task {
+                    await generateAndMintNFT(image: selectedImage, audio: audioURL)
+                }
+            }
+        }
+    }
+}
+
+⸻
+
+🧠 AI Smart Bits (Metadata, Naming, Tags)
+func generateMetadata(image: UIImage, audioURL: URL) async -> NFTMetadata {
+    let visionModel = try! VNCoreMLModel(for: YourCustomImageClassifier().model)
+    let description = try await analyzeImageWithAI(image, using: visionModel)
+    let audioDuration = getAudioDuration(url: audioURL)
+
+    return NFTMetadata(
+        name: "AI Generated NFT - \(UUID().uuidString.prefix(6))",
+        description: description,
+        tags: ["art", "audio", "AI", "NFT"],
+        audioLength: audioDuration
+    )
+}
+
+🌐 IPFS Upload
+
+func uploadToIPFS(data: Data, fileName: String) async throws -> String {
+    let url = URL(string: "https://api.pinata.cloud/pinning/pinFileToIPFS")!
+    var request = URLRequest(url: url)
+    request.httpMethod = "POST"
+    request.setValue("Bearer YOUR_PINATA_JWT", forHTTPHeaderField: "Authorization")
+
+    let boundary = UUID().uuidString
+    request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+
+    let body = createMultipartBody(data: data, boundary: boundary, fileName: fileName)
+    request.httpBody = body
+
+    let (responseData, _) = try await URLSession.shared.data(for: request)
+    let ipfsHash = extractIPFSHash(from: responseData)
+    return "https://gateway.pinata.cloud/ipfs/\(ipfsHash)"
+}
+
+⸻
+
+🪙 NFT Minting (Ethereum)
+
+
+func mintNFT(metadataURL: String, walletPrivateKey: String) async throws {
+    let web3 = Web3.InfuraMainnetWeb3()
+    let keystore = try EthereumKeystoreV3(privateKey: Data(hex: walletPrivateKey))
+    web3.addKeystoreManager(KeystoreManager([keystore!]))
+
+    let contractAddress = EthereumAddress("YOUR_CONTRACT_ADDRESS")!
+    let contract = web3.contract(Web3.Utils.erc721ABI, at: contractAddress)!
+
+    let tx = try contract.write(
+        "mint",
+        parameters: [EthereumAddress("YOUR_WALLET_ADDRESS"), metadataURL] as [AnyObject],
+        extraData: Data(),
+        transactionOptions: nil
+    )!
+    let result = try await tx.sendPromise()
+    print("NFT minted: \(result)")
+}
+
+
+✅ Final Assembly:
+
+func generateAndMintNFT(image: UIImage?, audio: URL?) async {
+    guard let image = image, let audio = audio else { return }
+
+    let metadata = await generateMetadata(image: image, audioURL: audio)
+    let imageData = image.jpegData(compressionQuality: 0.9)!
+    let audioData = try! Data(contentsOf: audio)
+
+    let imageIPFS = try! await uploadToIPFS(data: imageData, fileName: "art.jpg")
+    let audioIPFS = try! await uploadToIPFS(data: audioData, fileName: "audio.m4a")
+
+    let metadataDict: [String: Any] = [
+        "name": metadata.name,
+        "description": metadata.description,
+        "image": imageIPFS,
+        "audio": audioIPFS,
+        "attributes": [
+            ["trait_type": "Audio Length", "value": metadata.audioLength]
+        ]
+    ]
+    
+    let metadataJSON = try! JSONSerialization.data(withJSONObject: metadataDict)
+    let metadataIPFS = try! await uploadToIPFS(data: metadataJSON, fileName: "metadata.json")
+
+    try! await mintNFT(metadataURL: metadataIPFS, walletPrivateKey: "YOUR_PRIVATE_KEY")
+}
+
+⸻
+
+🧱 Dependencies:
+	•	web3.swift
+	•	Pinata SDK/API
+	•	AudioKit
+	•	CoreML models for image labeling or GenerateText
+	•	WalletConnectKit
+
+⸻
